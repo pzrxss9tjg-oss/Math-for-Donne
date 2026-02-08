@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Math Train Whistle + Fireworks</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+  body{
+    margin:0;
+    height:100vh;
+    background:#0b1020;
+    color:#e8eefc;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    gap:18px;
+    overflow:hidden;
+  }
+  .problem{
+    font-size:2.8rem;
+    letter-spacing:.6px;
+  }
+  .answers{
+    display:flex;
+    gap:18px;
+  }
+  button{
+    font-size:1.7rem;
+    padding:18px 30px;
+    border-radius:16px;
+    border:none;
+    background:#6cf;
+    color:#000;
+    min-width:96px;
+    cursor:pointer;
+    box-shadow:0 0 26px rgba(108,204,255,.35);
+  }
+  button.wrong{
+    background:#404354;
+    color:#cfd6ff;
+    box-shadow:none;
+  }
+  .hint{
+    font-size:1rem;
+    opacity:.75;
+  }
+
+  canvas{
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    z-index:0;
+  }
+
+  .ui{
+    position:relative;
+    z-index:2;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:18px;
+    text-align:center;
+  }
+
+  #praise{
+    position:fixed;
+    top:16%;
+    left:50%;
+    transform:translateX(-50%);
+    font-size:2.2rem;
+    font-weight:800;
+    padding:12px 18px;
+    border-radius:18px;
+    background:rgba(15,23,48,.6);
+    border:1px solid rgba(232,238,252,.15);
+    box-shadow:0 0 30px rgba(232,238,252,.18);
+    opacity:0;
+    transition:opacity .15s ease;
+    z-index:3;
+    pointer-events:none;
+  }
+  #praise.show{ opacity:1; }
+</style>
+</head>
+
+<body>
+
+<canvas id="fx"></canvas>
+
+<div id="praise">Good job Donne</div>
+
+<div class="ui">
+  <div class="problem" id="problem"></div>
+  <div class="answers" id="answers"></div>
+  <div class="hint">Tap the right answer 🚂🎆</div>
+</div>
+
+<script>
+/* ---------------- AUDIO ---------------- */
+let ctx;
+
+function trainWhistle(){
+  if(!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  ctx.resume();
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = "sawtooth";
+  osc.frequency.value = 180;
+  gain.gain.value = 0.18;
+
+  osc.connect(gain).connect(ctx.destination);
+  osc.start();
+  osc.frequency.exponentialRampToValueAtTime(520, ctx.currentTime + 1.25);
+
+  setTimeout(()=>{
+    osc.stop();
+    speakPraise();
+  },1400);
+}
+
+function speakPraise(){
+  speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance("Good job Doe Nay");
+  utter.rate = 0.9;
+  utter.volume = 1;
+  speechSynthesis.speak(utter);
+}
+
+/* ---------------- FIREWORKS ---------------- */
+const canvas = document.getElementById("fx");
+const c = canvas.getContext("2d");
+let W,H;
+
+function resize(){
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W;
+  canvas.height = H;
+}
+window.addEventListener("resize", resize);
+resize();
+
+const particles=[];
+
+function firework(x,y){
+  for(let i=0;i<60;i++){
+    const a=Math.random()*Math.PI*2;
+    const s=Math.random()*5+2;
+    particles.push({
+      x,y,
+      vx:Math.cos(a)*s,
+      vy:Math.sin(a)*s,
+      life:60,
+      hue:Math.random()*360
+    });
+  }
+}
+
+function animate(){
+  c.fillStyle="rgba(11,16,32,0.2)";
+  c.fillRect(0,0,W,H);
+
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.life--;
+    p.vy+=0.05;
+    p.x+=p.vx;
+    p.y+=p.vy;
+
+    c.fillStyle=`hsla(${p.hue},100%,65%,${p.life/60})`;
+    c.beginPath();
+    c.arc(p.x,p.y,3,0,Math.PI*2);
+    c.fill();
+
+    if(p.life<=0) particles.splice(i,1);
+  }
+  requestAnimationFrame(animate);
+}
+animate();
+
+/* ---------------- PRAISE ---------------- */
+const praise=document.getElementById("praise");
+function showPraise(){
+  praise.classList.add("show");
+  setTimeout(()=>praise.classList.remove("show"),1900);
+}
+
+/* ---------------- MATH GAME ---------------- */
+let currentA,currentB,currentAnswer;
+
+function newProblem(){
+  currentA = Math.floor(Math.random()*5)+1;
+  currentB = Math.floor(Math.random()*5)+1;
+  currentAnswer = currentA + currentB;
+
+  document.getElementById("problem").textContent =
+    `${currentA} + ${currentB} = ?`;
+
+  const choices=[currentAnswer,currentAnswer+1,currentAnswer-1]
+    .filter(n=>n>0)
+    .sort(()=>Math.random()-0.5);
+
+  const box=document.getElementById("answers");
+  box.innerHTML="";
+
+  choices.forEach(n=>{
+    const btn=document.createElement("button");
+    btn.textContent=n;
+    btn.onclick=()=>{
+      if(n===currentAnswer){
+        // SHOW ANSWER IN PROBLEM
+        document.getElementById("problem").textContent =
+          `${currentA} + ${currentB} = ${currentAnswer}`;
+
+        firework(Math.random()*W*0.5+W*0.25, H*0.3);
+        firework(Math.random()*W*0.5+W*0.25, H*0.45);
+
+        showPraise();
+        trainWhistle();
+
+        setTimeout(newProblem,2600);
+      }else{
+        btn.classList.add("wrong");
+      }
+    };
+    box.appendChild(btn);
+  });
+}
+
+newProblem();
+</script>
+</body>
+</html>
